@@ -1,0 +1,29 @@
+{
+  "expo": {
+    "name": "From Scratch",
+    "slug": "from-scratch-kitchen",
+    "scheme": "fromscratch",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "plugins": [
+      "expo-router"
+    ],
+    "ios": {
+      "bundleIdentifier": "com.fromscratch.kitchen",
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "Connect to your From Scratch server on your local network.",
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
+      }
+    },
+    "android": {
+      "package": "com.fromscratch.kitchen"
+    },
+    "platforms": [
+      "ios",
+      "android"
+    ]
+  }
+}
