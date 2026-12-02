@@ -88,6 +88,34 @@ export default function Budget() {
   const currentHistory = !history.error && history.data?.start === start && history.data.end === end ? history.data : undefined;
   const savedGoal = weeklyGoal.data?.budget_cents;
 
+  // My work: Budget Bar
+  function budgetPercent(spent: number, goal: number | null | undefined){
+    if (goal == null || goal <= 0){
+      return null;
+    }
+    return spent / goal * 100;
+  }
+
+  // React component that is passed spent and goal
+  function BudgetBar({spent, goal}: { spent: number; goal: number | null | undefined; }){
+    // get percent of spent out of goal
+    const percent = budgetPercent(spent, goal);
+    // if no goal
+    if (percent == null) return null;
+
+    // only one bar so do not need map or key={label}
+    // fill bar to 100 if > 100 and make red, otherwise green
+    return <View style={styles.barRow}>
+      <View style={styles.barLabel}><Copy muted>Used: {Math.round(percent)}%</Copy></View>
+      <View style={styles.track} accessible={false}>
+        <View style={[styles.bar, { width: `${Math.min(percent, 100)}%`, backgroundColor: percent > 100 ? colors.error : '#487FA5'}]} />
+      </View>
+      <Copy>{money(spent)}</Copy>
+    </View>
+  }
+
+  // End of Budget bar
+
   function changeYear(offset: number) {
     setOpen(undefined);
     setYear(current => current + offset);
@@ -116,6 +144,7 @@ export default function Budget() {
     setTripTotal('');
     setTripKey(randomUUID());
     history.refresh();
+    weeklyGoal.refresh();
   }
 
   return <Screen title="Budget">
@@ -127,6 +156,10 @@ export default function Budget() {
         setGoal('');
         weeklyGoal.refresh();
       })} />
+      {weeklyGoal.data && (
+        <BudgetBar spent={weeklyGoal.data.total_cents} goal={savedGoal} />
+      )}
+      <Failure message={goalSave.error} />
       <Failure message={goalSave.error} />
       <LoadStatus {...weeklyGoal} />
     </Card>
