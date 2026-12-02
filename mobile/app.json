@@ -7,7 +7,12 @@
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "plugins": [
-      "expo-router"
+      "expo-router",
+      ["expo-image-picker", {
+        "photosPermission": "Choose a recipe photo to save in your cookbook.",
+        "cameraPermission": false,
+        "microphonePermission": false
+      }]
     ],
     "ios": {
       "bundleIdentifier": "com.fromscratch.kitchen",

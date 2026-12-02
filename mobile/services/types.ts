@@ -3,6 +3,7 @@ export type Ingredient = { name: string; amount: string | null; unit: string; op
 export type Recipe = {
   id: number; title: string; ingredients: Ingredient[]; servings: string; instructions: string;
   notes: string; minutes: number; favorite: boolean; source_url: string;
+  has_photo?: boolean;
 };
 export type Meal = { id: number; date: string; slot: string; status: string; servings: string; snapshot: Recipe };
 export type ShoppingItem = {

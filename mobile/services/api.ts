@@ -1,5 +1,7 @@
 const base = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
 
+export const recipePhotoUrl = (id: number) => base + `/recipes/${id}/photo`;
+
 export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   if (!base) throw new Error('Set EXPO_PUBLIC_API_URL in mobile/.env and restart Expo.');
   let response: Response;
