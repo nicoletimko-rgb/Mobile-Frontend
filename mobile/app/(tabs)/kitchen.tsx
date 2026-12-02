@@ -2,7 +2,7 @@ import { randomUUID } from 'expo-crypto';
 import { useCallback, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { Button, Card, colors, Copy, Failure, Field, Heading, LoadStatus, Row, Screen, useResource, useSave } from '../../components/ui';
-import { api, localDate, plusDays, qty, units } from '../../services/api';
+import { api, cents, localDate, plusDays, qty, units } from '../../services/api';
 import { Lot, Preview, ShoppingItem } from '../../services/types';
 
 const blankItem = { name: '', amount: '', unit: '' };
@@ -22,6 +22,9 @@ function GroceryList({ onPurchased }: { onPurchased: () => void }) {
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState(blankItem);
   const [expirations, setExpirations] = useState<Record<number, string>>({});
+  const [reviewing, setReviewing] = useState(false);
+  const [prices, setPrices] = useState<Record<number, string>>({});
+  const [tripTotal, setTripTotal] = useState('');
   const [notice, setNotice] = useState('');
   const [buildResult, setBuildResult] = useState<BuildResult>();
   const submission = useRef<{ signature: string; key: string; date: string }>(undefined);
@@ -30,15 +33,23 @@ function GroceryList({ onPurchased }: { onPurchased: () => void }) {
   const busy = save.pending || state.loading;
 
   async function purchaseChecked() {
-    const purchases = checked.map(item => ({ id: item.id, expires: expirations[item.id]?.trim() || null }));
-    const signature = JSON.stringify(purchases);
+    const purchases = checked.map(item => ({
+      id: item.id,
+      expires: expirations[item.id]?.trim() || null,
+      line_cents: prices[item.id]?.trim() ? cents(prices[item.id]) : undefined,
+    }));
+    const details = { items: purchases, total_cents: tripTotal.trim() ? cents(tripTotal) : undefined };
+    const signature = JSON.stringify(details);
     if (submission.current?.signature !== signature) {
       submission.current = { signature, key: randomUUID(), date: localDate() };
     }
     const { key, date } = submission.current;
-    await api('/shopping-trips/checked', 'POST', { key, date, items: purchases });
+    await api('/shopping-trips/checked', 'POST', { key, date, ...details });
     submission.current = undefined;
     setExpirations({});
+    setPrices({});
+    setTripTotal('');
+    setReviewing(false);
     setNotice(`Added ${purchases.length} ${purchases.length === 1 ? 'item' : 'items'} to inventory.`);
     state.refresh();
     onPurchased();
@@ -83,7 +94,7 @@ function GroceryList({ onPurchased }: { onPurchased: () => void }) {
         {onList ? <Copy muted>Already on your list.</Copy> : <>
           <Copy muted>Add it to your list anyway?</Copy>
           <Row>
-            <Button label="Add anyway" disabled={busy} onPress={() => save.run(async () => {
+            <Button label="Add anyway" disabled={busy || reviewing} onPress={() => save.run(async () => {
               await api('/shopping-list', 'POST', { name, unit, amount: required, display_unit });
               state.refresh();
             })} />
@@ -95,9 +106,9 @@ function GroceryList({ onPurchased }: { onPurchased: () => void }) {
       </Card>;
     })}
     {items.map(item => <View key={item.id} style={styles.listItem}>
-        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: item.checked, disabled: busy }}
+        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: item.checked, disabled: busy || reviewing }}
           accessibilityLabel={`${item.name}, quantity ${qty(item.display_remaining ?? item.remaining)} ${item.display_unit ?? item.unit}`}
-          disabled={busy} style={styles.itemRow} onPress={() => save.run(async () => {
+          disabled={busy || reviewing} style={styles.itemRow} onPress={() => save.run(async () => {
             await api(`/shopping-list-items/${item.id}`, 'PATCH', { checked: !item.checked });
             setNotice('');
             state.refresh();
@@ -114,14 +125,14 @@ function GroceryList({ onPurchased }: { onPurchased: () => void }) {
         </View>}
       </View>)}
     <Row>
-      <Button label={adding ? 'Cancel' : 'Add list item'} secondary disabled={save.pending} onPress={() => setAdding(!adding)} />
-      <Button label="Build from this week’s plan" secondary disabled={busy} onPress={buildList} />
+      <Button label={adding ? 'Cancel' : 'Add list item'} secondary disabled={save.pending || reviewing} onPress={() => setAdding(!adding)} />
+      <Button label="Build from this week’s plan" secondary disabled={busy || reviewing} onPress={buildList} />
     </Row>
     {adding && <Card>
       <Field label="Item name" value={form.name} onChange={name => setForm({ ...form, name })} />
       <Field label="Quantity" value={form.amount} numeric onChange={amount => setForm({ ...form, amount })} />
       <Field label="Unit (optional)" value={form.unit} placeholder={`e.g. ${units}`} onChange={unit => setForm({ ...form, unit })} />
-      <Button label="Save list item" disabled={save.pending} onPress={() => save.run(async () => {
+      <Button label="Save list item" disabled={save.pending || reviewing} onPress={() => save.run(async () => {
         await api('/shopping-list', 'POST', form);
         setForm(blankItem);
         setAdding(false);
@@ -129,7 +140,17 @@ function GroceryList({ onPurchased }: { onPurchased: () => void }) {
         state.refresh();
       })} />
     </Card>}
-    <Button label="Back from store" disabled={busy || !checked.length} onPress={() => save.run(purchaseChecked)} />
+    {reviewing ? <Card tint>
+      <Heading>Review trip</Heading>
+      {checked.map(item => <Field key={item.id} label={`${item.name} price ($, optional)`} numeric
+        value={prices[item.id] ?? ''} onChange={price => setPrices(current => ({ ...current, [item.id]: price }))} />)}
+      <Field label="Trip total ($, optional)" numeric value={tripTotal} onChange={setTripTotal} />
+      <Copy muted>If you leave the total blank, Budget uses the sum of the prices you entered.</Copy>
+      <Row>
+        <Button label="Save trip and update inventory" disabled={busy || !checked.length} onPress={() => save.run(purchaseChecked)} />
+        <Button label="Cancel" secondary disabled={save.pending} onPress={() => setReviewing(false)} />
+      </Row>
+    </Card> : <Button label="Back from store" disabled={busy || !checked.length} onPress={() => setReviewing(true)} />}
     <Failure message={save.error} />
     {!!notice && <Copy>{notice}</Copy>}
   </Card>;

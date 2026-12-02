@@ -58,6 +58,17 @@ function ReceiptImage({ uri }: { uri: string }) {
     }} onError={() => setFailed(true)} />;
 }
 
+async function pickReceiptPhoto() {
+  const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], base64: true, quality: 0.7 });
+  if (result.canceled) return;
+  const asset = result.assets[0];
+  const photo = asset?.base64;
+  if (!photo) throw new Error('Could not read that receipt photo.');
+  const bytes = photo.length * 3 / 4 - (photo.endsWith('==') ? 2 : photo.endsWith('=') ? 1 : 0);
+  if (bytes > 5 * 1024 * 1024) throw new Error('Choose a receipt photo under 5 MB.');
+  return { ...asset, base64: photo };
+}
+
 export default function Budget() {
   const today = localDate();
   const [year, setYear] = useState(() => Number(today.slice(0, 4)));
@@ -74,8 +85,10 @@ export default function Budget() {
   const [receipt, setReceipt] = useState<ImagePicker.ImagePickerAsset>();
   const [tripKey, setTripKey] = useState(randomUUID);
   const [open, setOpen] = useState<number>();
+  const [editing, setEditing] = useState<{ id: number; total: string }>();
   const goalSave = useSave();
   const tripSave = useSave();
+  const editSave = useSave();
 
   const weeklyGoal = useResource(useCallback(() => spending({ start: weekStart, end: weekEnd }), [weekStart, weekEnd]));
   const history = useResource(useCallback(async () => {
@@ -118,19 +131,23 @@ export default function Budget() {
 
   function changeYear(offset: number) {
     setOpen(undefined);
+    setEditing(undefined);
     setYear(current => current + offset);
   }
 
   async function chooseReceipt() {
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], base64: true, quality: 0.7 });
-    if (result.canceled) return;
-    const asset = result.assets[0];
-    const photo = asset?.base64;
-    if (!photo) throw new Error('Could not read that receipt photo.');
-    const bytes = photo.length * 3 / 4 - (photo.endsWith('==') ? 2 : photo.endsWith('=') ? 1 : 0);
-    if (bytes > 5 * 1024 * 1024) throw new Error('Choose a receipt photo under 5 MB.');
+    const asset = await pickReceiptPhoto();
+    if (!asset) return;
     setReceipt(asset);
     setTripKey(randomUUID());
+  }
+
+  async function attachReceipt(id: number) {
+    const asset = await pickReceiptPhoto();
+    if (!asset) return;
+    await api(`/shopping-trips/${id}`, 'PATCH', { receipt_base64: asset.base64 });
+    setOpen(id);
+    history.refresh();
   }
 
   async function saveReceipt() {
@@ -164,9 +181,9 @@ export default function Budget() {
       <LoadStatus {...weeklyGoal} />
     </Card>
     <Row>
-      <Button label="Previous year" secondary disabled={tripSave.pending} onPress={() => changeYear(-1)} />
+      <Button label="Previous year" secondary disabled={tripSave.pending || editSave.pending} onPress={() => changeYear(-1)} />
       <Heading>{year}</Heading>
-      <Button label="Next year" secondary disabled={tripSave.pending} onPress={() => changeYear(1)} />
+      <Button label="Next year" secondary disabled={tripSave.pending || editSave.pending} onPress={() => changeYear(1)} />
     </Row>
     <LoadStatus {...history} />
     {currentHistory && <>
@@ -194,6 +211,7 @@ export default function Budget() {
     </Card>
     <Heading>Recent trips</Heading>
     <Copy muted>{year}{currentHistory ? ' · ' + money(currentHistory.totals.total_cents) + ' spent' : ''}</Copy>
+    <Failure message={editSave.error} />
     {currentHistory?.trips.length === 0 && <Copy muted>No trips this year.</Copy>}
     {currentHistory?.trips.map(trip => {
       const expanded = open === trip.id;
@@ -207,6 +225,26 @@ export default function Budget() {
           </Pressable>
           {expanded && <ReceiptImage uri={receiptUrl(trip.id)} />}
         </> : <Copy>{label}</Copy>}
+        <Row>
+          {editing?.id !== trip.id && <Button label="Edit total" secondary disabled={editSave.pending}
+            onPress={() => setEditing({ id: trip.id, total: (trip.request.total_cents / 100).toFixed(2) })} />}
+          {!trip.has_receipt && <Button label="Add receipt photo" secondary disabled={editSave.pending}
+            onPress={() => editSave.run(() => attachReceipt(trip.id))} />}
+        </Row>
+        {editing?.id === trip.id && <>
+          <Field label="Trip total ($)" numeric value={editing.total}
+            onChange={total => setEditing({ id: trip.id, total })} />
+          <Row>
+            <Button label="Save total" disabled={editSave.pending || !editing.total.trim()}
+              onPress={() => editSave.run(async () => {
+                await api(`/shopping-trips/${trip.id}`, 'PATCH', { total_cents: cents(editing.total) });
+                setEditing(undefined);
+                history.refresh();
+                weeklyGoal.refresh();
+              })} />
+            <Button label="Cancel" secondary disabled={editSave.pending} onPress={() => setEditing(undefined)} />
+          </Row>
+        </>}
       </Card>;
     })}
   </Screen>;
