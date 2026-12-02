@@ -183,12 +183,12 @@ export default function Budget() {
     </>}
     <Card>
       <Heading>Add a past trip</Heading>
-      <Button label={receipt ? 'Replace receipt photo' : 'Choose receipt photo'} secondary disabled={tripSave.pending}
+      <Button label={receipt ? 'Replace receipt photo' : 'Choose receipt photo (optional)'} secondary disabled={tripSave.pending}
         onPress={() => tripSave.run(chooseReceipt)} />
       {receipt && <ReceiptImage key={receipt.uri} uri={receipt.uri} />}
       <Field label="Trip date (YYYY-MM-DD)" value={tripDate} onChange={date => { setTripDate(date); setTripKey(randomUUID()); }} />
       <Field label="Trip total ($)" numeric value={tripTotal} onChange={total => { setTripTotal(total); setTripKey(randomUUID()); }} />
-      <Button label="Save trip" disabled={tripSave.pending || !receipt || !tripTotal.trim() || !tripDate.trim()}
+      <Button label="Save trip" disabled={tripSave.pending || !tripTotal.trim() || !tripDate.trim()}
         onPress={() => tripSave.run(saveReceipt)} />
       <Failure message={tripSave.error} />
     </Card>
