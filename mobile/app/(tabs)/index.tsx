@@ -182,7 +182,7 @@ export default function Budget() {
 const styles = StyleSheet.create({
   barRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   barLabel: { width: 116 },
-  track: { height: 10, flex: 1, backgroundColor: colors.sage, borderRadius: 5 },
-  bar: { height: 10, backgroundColor: colors.green, borderRadius: 5 },
+  track: { height: 10, flex: 1, backgroundColor: colors.softBlue, borderRadius: 5 },
+  bar: { height: 10, backgroundColor: colors.accent, borderRadius: 5 },
   receiptRow: { minHeight: 44, justifyContent: 'center', gap: 4 },
 });

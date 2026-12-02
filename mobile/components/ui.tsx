@@ -3,14 +3,36 @@ import { ReactNode, useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 export const colors = {
-  paper: '#FAF6EC', card: '#FFFCF6', ink: '#222C23', muted: '#535E51',
-  sage: '#DDE7D7', green: '#284E38', rule: '#DDD9CB', error: '#952D29',
+  paper: '#FBF4E7', card: '#FFFBF2', ink: '#332735', muted: '#625461',
+  softBlue: '#E0EDF6', blueTile: '#B7D1E6', pink: '#F9DBE5', accent: '#8E3251',
+  rule: '#D8C4CC', error: '#9B252E',
 };
+
+const tileColors = [colors.blueTile, '#C1D8EA', '#ADCADF', '#C7DDEE'];
+const displayFont = Platform.OS === 'ios' ? 'Georgia' : 'serif';
+
+function ScreenTitle({ title }: { title: string }) {
+  return <View style={styles.titleCard}>
+    <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden
+      style={StyleSheet.absoluteFill}>
+      {Array.from({ length: 4 }, (_, row) => <View key={row} style={styles.tileRow}>
+        {Array.from({ length: 10 }, (_, column) => <View key={column} style={[styles.tile, {
+          backgroundColor: (row + column) % 2 ? tileColors[(row + Math.floor(column / 2)) % tileColors.length] : colors.paper,
+        }]} />)}
+      </View>)}
+    </View>
+    <Text accessible={false} accessibilityElementsHidden importantForAccessibility="no"
+      style={[styles.titleDecoration, styles.cherries]}>🍒</Text>
+    <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+    <Text accessible={false} accessibilityElementsHidden importantForAccessibility="no"
+      style={[styles.titleDecoration, styles.heart]}>♥</Text>
+  </View>;
+}
 
 export function Screen({ title, caption, children }: { title: string; caption?: string; children: ReactNode }) {
   return <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.screen}>
-      <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+      <ScreenTitle title={title} />
       {caption && <Copy muted>{caption}</Copy>}
       {children}
     </ScrollView>
@@ -18,7 +40,7 @@ export function Screen({ title, caption, children }: { title: string; caption?: 
 }
 
 export function Card({ children, tint }: { children: ReactNode; tint?: boolean }) {
-  return <View style={[styles.card, tint && { backgroundColor: colors.sage }]}>{children}</View>;
+  return <View style={[styles.card, tint && styles.tintedCard]}>{children}</View>;
 }
 export function Row({ children }: { children: ReactNode }) {
   return <View style={styles.row}>{children}</View>;
@@ -34,7 +56,7 @@ export function Button({ label, onPress, secondary, disabled }: {
 }) {
   return <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled}
     onPress={onPress} style={({ pressed }) => [styles.button, secondary && styles.secondary, (pressed || disabled) && { opacity: 0.65 }]}>
-    <Text style={[styles.buttonText, secondary && { color: colors.green }]}>{label}</Text>
+    <Text style={[styles.buttonText, secondary && { color: colors.ink }]}>{label}</Text>
   </Pressable>;
 }
 export function Field({ label, value, onChange, placeholder, multiline, numeric }: {
@@ -69,7 +91,7 @@ export function useResource<T>(load: () => Promise<T>) {
   return { data, error, loading, refresh: () => setRevision(value => value + 1) };
 }
 export function LoadStatus({ loading, error, refresh }: { loading: boolean; error: string; refresh: () => void }) {
-  if (loading) return <ActivityIndicator accessibilityLabel="Loading" color={colors.green} />;
+  if (loading) return <ActivityIndicator accessibilityLabel="Loading" color={colors.accent} />;
   return error ? <Card><Failure message={error} /><Button label="Retry" secondary onPress={refresh} /></Card> : null;
 }
 export function useSave() {
@@ -91,14 +113,24 @@ export function useSave() {
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.paper },
   screen: { padding: 20, paddingBottom: 40, gap: 14, width: '100%', maxWidth: 680, alignSelf: 'center' },
-  title: { fontSize: 40, fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif', color: colors.ink },
-  heading: { fontSize: 21, fontWeight: '700', color: colors.ink },
+  titleCard: { minHeight: 106, alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
+    borderRadius: 22, borderWidth: 1, borderColor: '#A8C0D3', backgroundColor: colors.softBlue, padding: 13 },
+  tileRow: { flex: 1, flexDirection: 'row' },
+  tile: { flex: 1, borderWidth: StyleSheet.hairlineWidth, borderColor: '#AFC4D344' },
+  title: { alignSelf: 'center', maxWidth: '82%', backgroundColor: colors.card, borderRadius: 23,
+    overflow: 'hidden', paddingHorizontal: 17, paddingVertical: 6, textAlign: 'center',
+    fontSize: 36, fontFamily: displayFont, fontStyle: 'italic', fontWeight: '700', color: colors.ink },
+  titleDecoration: { position: 'absolute', fontSize: 22 },
+  cherries: { left: 9, top: 7, transform: [{ rotate: '-12deg' }] },
+  heart: { right: 12, bottom: 7, color: '#B53C50', transform: [{ rotate: '12deg' }] },
+  heading: { fontSize: 21, fontFamily: displayFont, fontWeight: '700', color: colors.ink },
   copy: { fontSize: 16, color: colors.ink, lineHeight: 23 },
   card: { backgroundColor: colors.card, borderColor: colors.rule, borderWidth: 1, borderRadius: 18, padding: 16, gap: 12 },
+  tintedCard: { backgroundColor: colors.pink, borderColor: '#E4B6C6' },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  button: { backgroundColor: colors.green, borderRadius: 11, paddingHorizontal: 13, paddingVertical: 11, minHeight: 44, justifyContent: 'center' },
-  secondary: { backgroundColor: colors.sage },
+  button: { backgroundColor: colors.accent, borderRadius: 15, paddingHorizontal: 13, paddingVertical: 11, minHeight: 44, justifyContent: 'center' },
+  secondary: { backgroundColor: colors.softBlue },
   buttonText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
-  input: { backgroundColor: '#FFFDF8', borderWidth: 1, borderColor: '#A7A89B', borderRadius: 10, color: colors.ink, minHeight: 46, fontSize: 16, paddingHorizontal: 12, paddingVertical: 10 },
+  input: { backgroundColor: '#FFFDF8', borderWidth: 1, borderColor: '#AA8F9C', borderRadius: 12, color: colors.ink, minHeight: 46, fontSize: 16, paddingHorizontal: 12, paddingVertical: 10 },
   error: { color: colors.error, fontSize: 16 },
 });

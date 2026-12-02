@@ -5,11 +5,19 @@ import { Button, Card, colors, Copy, Failure, Field, Heading, LoadStatus, Row, S
 import { api, localDate, plusDays, qty, units } from '../../services/api';
 import { Lot, Preview, ShoppingItem } from '../../services/types';
 
-const blankItem = { name: '', amount: '', unit: '', location: '' };
-type BuildResult = Preview & { planned_count: number; meals_without_ingredients: string[] };
+const blankItem = { name: '', amount: '', unit: '' };
+type BuildResult = Preview & {
+  planned_count: number;
+  meals_without_ingredients: string[];
+  already_stocked: {
+    name: string; unit: string; required: string; owned: string;
+    display_unit?: string; display_required?: string; display_owned?: string;
+  }[];
+};
+type GroceryItem = ShoppingItem & { display_unit?: string; display_remaining?: string };
 
 function GroceryList({ onPurchased }: { onPurchased: () => void }) {
-  const state = useResource(useCallback(() => api<ShoppingItem[]>('/shopping-list'), []));
+  const state = useResource(useCallback(() => api<GroceryItem[]>('/shopping-list'), []));
   const save = useSave();
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState(blankItem);
@@ -66,9 +74,29 @@ function GroceryList({ onPurchased }: { onPurchased: () => void }) {
     {!!buildResult?.planned_count && !buildResult.items.length && !buildResult.unresolved.length &&
       !buildResult.meals_without_ingredients.length &&
       <Copy muted>There are no missing required ingredients for this week’s planned meals.</Copy>}
+    {buildResult?.already_stocked?.map(item => {
+      const { name, unit, required, owned, display_unit, display_required, display_owned } = item;
+      const shownUnit = display_unit ?? unit;
+      const onList = items.some(item => item.name.toLowerCase() === name.toLowerCase() && item.unit === unit);
+      return <Card key={JSON.stringify([name, unit])}>
+        <Copy>{name} · {qty(display_required ?? required)} {shownUnit} needed, {qty(display_owned ?? owned)} {shownUnit} in inventory.</Copy>
+        {onList ? <Copy muted>Already on your list.</Copy> : <>
+          <Copy muted>Add it to your list anyway?</Copy>
+          <Row>
+            <Button label="Add anyway" disabled={busy} onPress={() => save.run(async () => {
+              await api('/shopping-list', 'POST', { name, unit, amount: required, display_unit });
+              state.refresh();
+            })} />
+            <Button label="No" secondary onPress={() => setBuildResult(current => current && ({
+              ...current, already_stocked: current.already_stocked.filter(entry => entry !== item),
+            }))} />
+          </Row>
+        </>}
+      </Card>;
+    })}
     {items.map(item => <View key={item.id} style={styles.listItem}>
         <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: item.checked, disabled: busy }}
-          accessibilityLabel={`${item.name}, quantity ${qty(item.remaining)} ${item.unit}`}
+          accessibilityLabel={`${item.name}, quantity ${qty(item.display_remaining ?? item.remaining)} ${item.display_unit ?? item.unit}`}
           disabled={busy} style={styles.itemRow} onPress={() => save.run(async () => {
             await api(`/shopping-list-items/${item.id}`, 'PATCH', { checked: !item.checked });
             setNotice('');
@@ -77,7 +105,7 @@ function GroceryList({ onPurchased }: { onPurchased: () => void }) {
           <View style={styles.bullet}>{item.checked && <View style={styles.filledBullet} />}</View>
           <View style={styles.itemText}>
             <Copy>{item.name}</Copy>
-            <Copy muted>Quantity {qty(item.remaining)} {item.unit}</Copy>
+            <Copy muted>Quantity {qty(item.display_remaining ?? item.remaining)} {item.display_unit ?? item.unit}</Copy>
           </View>
         </Pressable>
         {item.checked && <View pointerEvents={busy ? 'none' : 'auto'} style={styles.purchaseDetails}>
@@ -93,8 +121,6 @@ function GroceryList({ onPurchased }: { onPurchased: () => void }) {
       <Field label="Item name" value={form.name} onChange={name => setForm({ ...form, name })} />
       <Field label="Quantity" value={form.amount} numeric onChange={amount => setForm({ ...form, amount })} />
       <Field label="Unit (optional)" value={form.unit} placeholder={`e.g. ${units}`} onChange={unit => setForm({ ...form, unit })} />
-      <Field label="Location (optional)" value={form.location} placeholder="Pantry"
-        onChange={location => setForm({ ...form, location })} />
       <Button label="Save list item" disabled={save.pending} onPress={() => save.run(async () => {
         await api('/shopping-list', 'POST', form);
         setForm(blankItem);
@@ -117,7 +143,6 @@ export default function Kitchen() {
   const state = useResource(useCallback(() => api<Lot[]>(`/inventory?q=${encodeURIComponent(query)}&include_empty=${showEmpty}`), [query, showEmpty]));
   const save = useSave();
   const lots = state.error ? [] : state.data ?? [];
-  const locations = [...new Set(lots.map(lot => lot.location))];
   return <Screen title="Shop">
     <GroceryList onPurchased={state.refresh} />
     <Heading>Inventory</Heading>
@@ -127,9 +152,7 @@ export default function Kitchen() {
     <Field label="Search inventory" value={query} onChange={setQuery} />
     <LoadStatus {...state} />
     {!state.loading && !state.error && !lots.length && <Copy muted>No matching stock.</Copy>}
-    {locations.map(location => <Card key={location}>
-      <Heading>{location}</Heading>
-      {lots.filter(lot => lot.location === location).map(lot => <Card key={lot.id}>
+    {lots.map(lot => <Card key={lot.id}>
         <Heading>{lot.name} · {qty(lot.remaining)} {lot.unit}</Heading>
         <Copy muted>Purchased {lot.purchased}{lot.expires ? ' · Expires ' + lot.expires : ''}</Copy>
         <Button label="Adjust stock" secondary onPress={() => { setAdjust(adjust === lot.id ? undefined : lot.id); setAmount(''); }} />
@@ -140,7 +163,6 @@ export default function Kitchen() {
             setAdjust(undefined); state.refresh();
           })} />
         </>}
-      </Card>)}
     </Card>)}
   </Screen>;
 }
@@ -148,9 +170,9 @@ export default function Kitchen() {
 const styles = StyleSheet.create({
   listItem: { borderBottomWidth: 1, borderBottomColor: colors.rule, paddingBottom: 8 },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
-  bullet: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.green,
+  bullet: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.accent,
     alignItems: 'center', justifyContent: 'center' },
-  filledBullet: { width: 12, height: 12, borderRadius: 6, backgroundColor: colors.green },
+  filledBullet: { width: 12, height: 12, borderRadius: 6, backgroundColor: colors.accent },
   itemText: { flex: 1 },
   purchaseDetails: { marginLeft: 34, marginTop: 8, gap: 8 },
 });
