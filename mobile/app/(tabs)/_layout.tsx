@@ -6,7 +6,7 @@ const icon = (glyph: string) => ({ color }: { color: ColorValue }) =>
   <Text style={{ color, fontSize: 20 }} accessible={false}>{glyph}</Text>;
 
 export default function TabsLayout() {
-  return <Tabs screenOptions={{ headerTitle: 'From Scratch', headerStyle: { backgroundColor: colors.softBlue },
+  return <Tabs screenOptions={{ headerTitle: 'A Pinch of Planning', headerStyle: { backgroundColor: colors.softBlue },
     headerTitleStyle: { fontWeight: '700' }, headerTintColor: colors.ink, tabBarActiveTintColor: colors.accent,
     tabBarInactiveTintColor: colors.muted, tabBarActiveBackgroundColor: colors.pink,
     tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.rule } }}>
